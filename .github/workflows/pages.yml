@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '27 9 3 * *' # Refresh the public address index monthly.
+    - cron: '3-58/5 * * * *' # Publish changed outage boundaries during busy periods.
 
 permissions:
   contents: read
@@ -17,19 +18,51 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      publish: ${{ steps.index.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: rustc --test scripts/index.rs -o /tmp/index-test && /tmp/index-test
-      - run: node scripts/build.mjs
-      - run: node --check docs/app.mjs && node --test
+      - name: Refresh outage boundaries
+        id: index
+        run: |
+          if [[ "${{ github.event.schedule }}" == '3-58/5 * * * *' ]]; then
+            node scripts/outage-index.mjs --if-changed
+            if [[ ! -f docs/outage-index.json ]]; then exit 0; fi
+          else
+            node scripts/outage-index.mjs
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+      - name: Reuse the compiled address files from this revision
+        if: steps.index.outputs.publish && github.event.schedule == '3-58/5 * * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=5" \
+            --jq ".artifacts | map(select(.expired == false and .workflow_run.head_branch == \"main\" and .workflow_run.head_sha == \"$GITHUB_SHA\"))[0].workflow_run.id // empty")
+          if [[ -n "$run" ]] && gh run download "$run" -n github-pages -D /tmp/previous; then
+            tar -xf /tmp/previous/artifact.tar -C docs ./addresses ./boundaries.json
+          fi
+      - name: Build and test the site
+        if: steps.index.outputs.publish
+        run: |
+          rustc --test scripts/index.rs -o /tmp/index-test
+          /tmp/index-test
+          if [[ ! -f docs/boundaries.json ]]; then node scripts/build.mjs; fi
+          node --check docs/app.mjs
+          node --test
       - uses: actions/upload-pages-artifact@v5
+        if: steps.index.outputs.publish
         with:
           path: docs
 
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

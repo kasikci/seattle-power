@@ -1,11 +1,10 @@
-import { addressShard, candidates, houseNumber, matches } from './lookup.mjs?v=3';
-import { checkReports, coverage } from './outages.mjs';
+import { addressShard, candidates, houseNumber, matches } from './lookup.mjs?v=4';
+import { checkReports, coverage, feed, withBoundaries } from './outages.mjs?v=4';
 
 const $ = id => document.getElementById(id);
 const input = $('address');
 const list = $('choices');
 const result = $('result');
-const feed = 'https://utilisocial.io/datacapable/v2/p/scl/map/events';
 const clock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 });
@@ -23,7 +22,7 @@ async function request(url, plain = false) {
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(12000),
-      cache: url === feed ? 'no-store' : 'default',
+      cache: url.startsWith(feed) || url === './outage-index.json' ? 'no-store' : 'default',
       referrerPolicy: 'no-referrer',
     });
     if (response.ok) return await (plain ? response.text() : response.json());
@@ -33,11 +32,17 @@ async function request(url, plain = false) {
   return null;
 }
 
+async function loadReports() {
+  const events = await request(feed);
+  if (!Array.isArray(events) || events.every(event => event?.polygons)) return events;
+  return withBoundaries(events, await request('./outage-index.json'));
+}
+
 function prepare() {
   boundaries ??= request('./boundaries.json');
   if (!reports || Date.now() - fetchedAt > 60000) {
     fetchedAt = Date.now();
-    reports = request(feed);
+    reports = loadReports();
   }
 }
 
@@ -45,7 +50,7 @@ function addresses(number) {
   if (addressRequest?.number !== number) {
     const key = addressShard(number);
     if (!addressFiles.has(key)) {
-      const file = request('./addresses/' + key + '.txt?v=3', true);
+      const file = request('./addresses/' + key + '.txt?v=4', true);
       addressFiles.set(key, file);
       file.then(text => { if (!text) addressFiles.delete(key); });
     }
@@ -185,7 +190,6 @@ $('location').onclick = () => {
 const messages = {
   clear: ['No outage reported', 'City Light’s map shows no outage here. New outages may take a few minutes to appear.'],
   outage: ['Outage reported', 'This location is inside a reported outage area.'],
-  partial: ['No match in nearby reports', 'City Light supplied limited map data. An outage here is still possible.'],
   unknown: ['Unable to verify power status', 'Current outage data is unavailable or incomplete. Please try again or check City Light’s map.'],
   outside: ['Outside the service area', 'This location is outside Seattle City Light’s service area. Check with your local power provider.'],
   network: ['Limited map coverage', 'This location is in an underground network. City Light’s map may omit outages here. Call (206) 684-3000 to confirm.'],
@@ -199,11 +203,14 @@ async function check(item) {
   const area = await boundaries;
   if (revision !== id) return;
   let status = area ? coverage(item.point, area, item.accuracy) : 'unknown';
-  let event, match;
+  let event, total;
   if (status === 'covered' || status === 'network') {
     const events = await reports;
     if (revision !== id) return;
-    match = await checkReports(item.point, events, item.accuracy, id => request(feed + '/' + id + '/polygons'));
+    const activeEvents = Array.isArray(events) ? events.filter(e => !(Number(e?.startTime) > Date.now())) : null;
+    total = activeEvents?.length;
+    const match = await checkReports(item.point, activeEvents, item.accuracy,
+      eventId => request(feed + '/' + eventId + '/polygons'), () => revision !== id);
     if (revision !== id) return;
     if (status === 'covered' || match.status === 'outage') ({ status, event } = match);
   }
@@ -230,14 +237,14 @@ async function check(item) {
     }
     if (details.length) add('p', details.join(' · '));
   }
-  if (status === 'partial') add('small', 'Checked ' + match.checked + ' of ' + match.total + ' reported areas.');
-  if (['unknown', 'partial', 'edge'].includes(status)) {
+  if (status === 'clear' && total > 1) add('small', 'Checked all ' + total + ' active reports.');
+  if (['unknown', 'edge'].includes(status)) {
     const link = add('a', 'View City Light’s outage map ↗');
     link.href = 'https://www.seattle.gov/city-light/outages';
     link.target = '_blank';
     link.rel = 'noopener';
   }
-  const checked = ['outage', 'clear', 'partial'].includes(status);
+  const checked = ['outage', 'clear'].includes(status);
   add('small', item.label + (checked ? ' · Checked ' + clock.format(fetchedAt) : ''));
   if (checked || status === 'unknown') {
     add('button', checked ? 'Check again' : 'Try again').onclick = () => {

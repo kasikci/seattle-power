@@ -1,3 +1,27 @@
+export const feed = 'https://utilisocial.io/datacapable/v2/p/scl/map/events';
+
+function validPoint(point) {
+  return Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+    Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90;
+}
+
+export function validBoundary(polygons) {
+  const rings = polygons?.rings;
+  const ref = polygons?.spatialReference;
+  if ((ref?.wkid ?? ref?.latestWkid ?? 4326) !== 4326 || !Array.isArray(rings) || !rings.length) return false;
+  return rings.every(ring => {
+    if (!Array.isArray(ring) || ring.length < 3 || !ring.every(validPoint)) return false;
+    // Measure area relative to the first vertex to avoid cancellation for small buildings.
+    const [x, y] = ring[0];
+    let area = 0;
+    for (let i = 2; i < ring.length; i++) {
+      const a = ring[i - 1], b = ring[i];
+      area += (a[0] - x) * (b[1] - y) - (b[0] - x) * (a[1] - y);
+    }
+    return area !== 0;
+  });
+}
+
 // Even-odd crossing handles disconnected regions and holes. The feed sometimes
 // omits the closing vertex, so always start with the last point in each ring.
 function locate([x, y], rings, radius) {
@@ -46,14 +70,13 @@ export function coverage(point, area, accuracy = 0) {
 }
 
 export function checkEvents(point, events, accuracy = 0) {
-  if (!Array.isArray(events)) return { status: 'unknown' };
+  if (!validPoint(point) || !Array.isArray(events)) return { status: 'unknown' };
   let status = 'clear';
   const now = Date.now();
   for (const event of events) {
     if (Number(event?.startTime) > now) continue;
     const polygons = event?.polygons;
-    const wkid = polygons?.spatialReference?.wkid;
-    const location = wkid && wkid !== 4326 ? 'unknown' : locate(point, polygons?.rings, accuracy);
+    const location = validBoundary(polygons) ? locate(point, polygons.rings, accuracy) : 'unknown';
     if (location === 'inside' || (location === 'edge' && !accuracy)) {
       return { status: 'outage', event };
     }
@@ -62,32 +85,55 @@ export function checkEvents(point, events, accuracy = 0) {
   return { status };
 }
 
-// During a storm the public feed may switch to points only. Prioritize two
-// nearby pins and one potentially wider outage. Only polygons confirm a match.
-export async function checkReports(point, events, accuracy, loadPolygon) {
+// The live feed determines membership. Only reuse the geometry of the same
+// report version, never a saved list of active outages.
+export function boundaryKey(event) {
+  if (!Number.isSafeInteger(event?.id) || !Number.isSafeInteger(event.lastUpdatedTime) ||
+      event.lastUpdatedTime <= 0) return null;
+  return [event.id, event.lastUpdatedTime, event.startTime, event.longitude,
+    event.latitude, event.numPeople].join(':');
+}
+
+export function withBoundaries(events, index) {
+  if (!Array.isArray(events) || !index) return events;
+  return events.map(event => {
+    if (event?.polygons) return event;
+    const key = boundaryKey(event);
+    const rings = key && index[key];
+    return validBoundary({ rings }) ? { ...event, polygons: { rings } } : event;
+  });
+}
+
+// Check supplied boundaries first, then resolve every missing active area.
+// Limit concurrent requests, never the number of reports in a negative result.
+export async function checkReports(point, events, accuracy, loadPolygon, cancelled = () => false) {
   const match = checkEvents(point, events, accuracy);
-  if (match.status !== 'unknown' || !Array.isArray(events)) return match;
-  const pins = [];
-  const known = [];
-  for (const event of events) {
-    if (!event?.polygons && Number.isSafeInteger(event?.id) &&
-        Number.isFinite(event.longitude) && Number.isFinite(event.latitude)) {
-      const distance = Math.hypot((event.longitude - point[0]) * 74000, (event.latitude - point[1]) * 111000);
-      pins.push({ event, distance, weight: (distance + 100) / Math.sqrt(event.numPeople || 1) });
-    } else {
-      known.push(event);
+  if (!Array.isArray(events) || match.status === 'outage' || match.status === 'clear') return match;
+  const now = Date.now();
+  const missing = events.filter(event => !event?.polygons && Number.isSafeInteger(event?.id) &&
+    !(Number(event.startTime) > now));
+  if (!missing.length) return match;
+
+  const resolved = new Map();
+  let outage;
+  let next = 0;
+  async function worker() {
+    while (next < missing.length && !outage && !cancelled()) {
+      const event = missing[next++];
+      let polygons;
+      try {
+        polygons = await loadPolygon(event.id);
+      } catch {
+        continue; // An unresolved report blocks a clear result, but another one may match.
+      }
+      if (!polygons) continue;
+      const full = { ...event, polygons };
+      resolved.set(event, full);
+      const result = checkEvents(point, [full], accuracy);
+      if (result.status === 'outage') outage = result;
     }
   }
-  if (!pins.length) return match;
-  pins.sort((a, b) => a.distance - b.distance);
-  const selected = pins.slice(0, 2);
-  if (pins.length > 2) selected.push(pins.slice(2).reduce((a, b) => a.weight < b.weight ? a : b));
-  const fetched = await Promise.all(selected.map(async ({ event }) => ({
-    ...event, polygons: await loadPolygon(event.id),
-  })));
-  const result = checkEvents(point, known.concat(fetched), accuracy);
-  if (result.status === 'clear' && selected.length < pins.length) {
-    return { status: 'partial', checked: known.length + fetched.length, total: events.length };
-  }
-  return result;
+  await Promise.all(Array.from({ length: Math.min(4, missing.length) }, worker));
+  if (outage) return outage;
+  return checkEvents(point, events.map(event => resolved.get(event) ?? event), accuracy);
 }
