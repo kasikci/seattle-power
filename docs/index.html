@@ -78,7 +78,7 @@
     <p>Address data from <a href="https://www5.kingcounty.gov/sdc/?Layer=address_point">King County GIS</a> and the <a href="https://www.arcgis.com/home/item.html?id=5ef414c3cf73436a84bff413129e67e7">City of Seattle</a>. <a href="https://github.com/kasikci/seattle-power">View source ↗</a></p>
   </dialog>
   <script id="visits">
-    if (location.origin === 'https://power.bariskasikci.org' &&
+    if (['https://seattlepower.bariskasikci.org', 'https://power.bariskasikci.org'].includes(location.origin) &&
         !navigator.globalPrivacyControl && navigator.doNotTrack !== '1') {
       addEventListener('load', function schedule() {
         if (document.hidden) {

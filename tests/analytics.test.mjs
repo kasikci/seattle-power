@@ -57,8 +57,17 @@ test('waits for load and idle time, then sends one fixed, low-priority request',
   assert.equal(options.mode, 'no-cors');
 });
 
+test('counts the Seattle Power hostname using the same private counter', () => {
+  const p = page({ site: 'https://seattlepower.bariskasikci.org' });
+  p.load();
+  p.flush();
+  assert.equal(p.requests.length, 1);
+  assert.equal(p.requests[0].url, 'https://seattlepower.goatcounter.com/count?p=/');
+});
+
 test('excludes local development, previews and copies of the site', () => {
-  for (const site of ['http://127.0.0.1:18743', 'https://example.org']) {
+  for (const site of ['http://127.0.0.1:18743', 'https://example.org',
+    'https://seattlepower.bariskasikci.org.example.org', 'http://seattlepower.bariskasikci.org']) {
     const p = page({ site });
     p.load();
     p.flush();
