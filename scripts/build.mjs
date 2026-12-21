@@ -1,0 +1,63 @@
+// Download only the fields used for street lookup. No API credentials required.
+import { execFileSync } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+
+const county = 'https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/ADDRESS_POINT_642';
+const city = 'https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/';
+const where = 'LAT BETWEEN 47.441 AND 47.781 AND LON BETWEEN -122.447 AND -122.209';
+
+async function query(service, parameters) {
+  const url = service + '/FeatureServer/0/query?' + new URLSearchParams({ f: 'json', ...parameters });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (data.error) throw Error(JSON.stringify(data.error));
+      return data;
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, attempt * 2000));
+    }
+  }
+}
+
+async function boundaries(layer) {
+  const data = await query(city + layer, {
+    where: '1=1', outSR: 4326, maxAllowableOffset: 0.00004, geometryPrecision: 5,
+  });
+  const polygons = data.features.map(f => f.geometry.rings);
+  if (!polygons.length || polygons.some(p => !p[0]?.length)) throw Error('Missing ' + layer);
+  return polygons;
+}
+
+async function download() {
+  const [service, networks, { count }] = await Promise.all([
+    boundaries('SCL_Service_Area'), boundaries('Network_Boundaries'),
+    query(county, { where, returnCountOnly: true }),
+  ]);
+  if (service.length !== 1 || networks.length < 3 || !(count > 200000)) {
+    throw Error('Unexpected public dataset size');
+  }
+  await writeFile('docs/boundaries.json', JSON.stringify({ service: service[0], networks }));
+  const rows = [];
+  const pageSize = 16000;
+  for (let offset = 0; offset < count; offset += pageSize) {
+    const { features } = await query(county, {
+      where, returnGeometry: false, resultType: 'standard', orderByFields: 'OBJECTID',
+      outFields: 'ADDR_FULL,CTYNAME,POSTALCTYNAME,ZIP5,LAT,LON',
+      resultOffset: offset, resultRecordCount: pageSize,
+    });
+    for (const { attributes: a } of features) {
+      rows.push([a.ADDR_FULL, a.CTYNAME, a.POSTALCTYNAME, a.ZIP5, a.LAT, a.LON].join('\t'));
+    }
+    console.log('Read', rows.length, 'of', count, 'address points');
+  }
+  if (rows.length !== count) throw Error('Incomplete address download');
+  await writeFile('.cache/points.tsv', rows.join('\n'));
+}
+
+await mkdir('.cache', { recursive: true });
+if (!process.argv.includes('--cached')) await download();
+execFileSync('rustc', ['-O', 'scripts/index.rs', '-o', '.cache/index'], { stdio: 'inherit' });
+execFileSync('.cache/index', [], { stdio: 'inherit' });
