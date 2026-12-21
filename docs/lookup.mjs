@@ -18,8 +18,17 @@ export function normalize(text) {
 }
 
 export function houseNumber(input) {
-  const match = input.match(/^\s*(\d{1,6})(?=\s|[a-z])/i);
+  const match = input.match(/^\s*(\d{1,6})(?=$|\s|[a-z])/i);
   return match ? Number(match[1]) : null;
+}
+
+// See shard() in scripts/index.rs. All one- and two-digit numbers share
+// one file. Longer numbers use groups based on the first three or four digits.
+export function addressShard(number) {
+  if (number < 100) return 0;
+  const digits = String(number);
+  const group = digits.length === 3 ? 0 : 1 + Number(digits[3]) % 5;
+  return 1 + Number(digits.slice(0, 3)) % 43 + group * 43;
 }
 
 const direction = /^(N|NE|NW|S|SE|SW|E|W)$/;
@@ -112,6 +121,9 @@ export function matches(addresses, input) {
   for (const address of addresses) {
     const rank = matchRank(address, words, completions, afterComma);
     if (rank !== undefined) groups[rank].push({ ...address, exact: rank === 0 });
+  }
+  if (words.length === 1) {
+    groups[1].sort((a, b) => Number(b.city === 'SEATTLE') - Number(a.city === 'SEATTLE'));
   }
   return groups.flat();
 }

@@ -2,14 +2,35 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, candidates } from '../docs/lookup.mjs';
+import { addressShard, matches, candidates } from '../docs/lookup.mjs';
 import { coverage } from '../docs/outages.mjs';
 
 const read = file => readFileSync('docs/' + file, 'utf8');
+const addresses = number => candidates(read('addresses/' + addressShard(number) + '.txt'), number);
+
+test('number prefixes share downloads and the last request determines the earlier file groups', () => {
+  assert.equal(addressShard(1), addressShard(18));
+  assert.equal(addressShard(18), addressShard(99));
+  assert.equal(addressShard(1850), addressShard(18509));
+  const parents = new Map();
+  for (let number = 1000; number <= 9999; number++) {
+    const key = addressShard(number);
+    const parent = addressShard(Math.floor(number / 10));
+    if (parents.has(key)) assert.equal(parents.get(key), parent);
+    parents.set(key, parent);
+  }
+});
+
+test('the browser finds built addresses throughout a house number as it is typed', () => {
+  for (const number of [1, 18, 185, 1850, 18500]) {
+    assert.ok(addresses(number).length, String(number));
+  }
+});
+
 test('the built index resolves the Space Needle and flags downtown network coverage', () => {
   const area = JSON.parse(read('boundaries.json'));
   for (const [number, street, status] of [[400, 'Broad St', 'covered'], [600, '4th Ave', 'network']]) {
-    const rows = candidates(read('addresses/' + number % 251 + '.txt'), number);
+    const rows = addresses(number);
     const [match] = matches(rows, number + ' ' + street + ', Seattle');
     assert.ok(match.exact);
     assert.equal(coverage(match.point, area), status);
@@ -17,8 +38,8 @@ test('the built index resolves the Space Needle and flags downtown network cover
 });
 
 test('the Allen School address autocompletes at the county point for the same building', () => {
-  const campus = candidates(read('addresses/185.txt'), 185);
-  const county = candidates(read('addresses/' + 3785 % 251 + '.txt'), 3785);
+  const campus = addresses(185);
+  const county = addresses(3785);
   const [building] = matches(county, '3785 East Stevens Way NE');
   assert.ok(building.exact);
   const address = '185 E Stevens Way NE';
@@ -35,7 +56,7 @@ test('the Allen School address autocompletes at the county point for the same bu
 
 test('each address download is under 32 KiB gzipped', () => {
   const files = readdirSync('docs/addresses');
-  assert.equal(files.length, 251);
+  assert.equal(files.length, 259);
   for (const file of files) {
     const size = gzipSync(read('addresses/' + file)).length;
     assert.ok(size > 0 && size < 32768, file + ' compressed to ' + size + ' bytes');
@@ -44,7 +65,7 @@ test('each address download is under 32 KiB gzipped', () => {
 
 test('city address points fill county gaps without duplicating existing Seattle addresses', () => {
   for (const [number, street] of [[3787, 'E Stevens Way NE'], [3990, 'W Stevens Way NE'], [400, 'Broad St']]) {
-    const rows = candidates(read('addresses/' + number % 251 + '.txt'), number);
+    const rows = addresses(number);
     const exact = matches(rows, number + ' ' + street + ', Seattle').filter(row => row.exact);
     assert.equal(exact.length, 1, number + ' ' + street);
     assert.ok(exact[0].point.every(Number.isFinite));

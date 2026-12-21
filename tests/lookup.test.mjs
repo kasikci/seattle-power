@@ -11,11 +11,23 @@ const rows = [
 ].join('\n');
 const addresses = candidates(rows, 400);
 
-test('starts a lookup only after the house number', () => {
-  assert.equal(houseNumber('400'), null);
+test('recognizes each digit as the house number is typed', () => {
+  for (const prefix of ['4', '40', '400']) {
+    assert.equal(houseNumber(prefix), Number(prefix));
+    assert.ok(matches(addresses, prefix).every(item => !item.exact));
+  }
+  assert.equal(matches(addresses, '400').length, 4);
+  assert.equal(houseNumber(''), null);
+  assert.equal(houseNumber('4000000'), null);
   assert.equal(houseNumber(' 400 '), 400);
   assert.equal(houseNumber('400 Broad St'), 400);
   assert.equal(houseNumber('Seattle'), null);
+});
+
+test('a bare house number shows Seattle suggestions first without excluding nearby cities', () => {
+  const found = matches(addresses, '400');
+  assert.deepEqual(found.map(item => item.city), ['SEATTLE', 'SEATTLE', 'SEATTLE', 'BURIEN']);
+  assert.equal(matches(addresses, '400 SW')[0].city, 'BURIEN');
 });
 
 test('matches full street names, apartment numbers and ZIP+4', () => {

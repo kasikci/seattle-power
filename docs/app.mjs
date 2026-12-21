@@ -1,4 +1,4 @@
-import { candidates, houseNumber, matches } from './lookup.mjs?v=2';
+import { addressShard, candidates, houseNumber, matches } from './lookup.mjs?v=3';
 import { checkReports, coverage } from './outages.mjs';
 
 const $ = id => document.getElementById(id);
@@ -10,8 +10,10 @@ const clock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 });
 let revision = 0;
+let listRevision = 0;
 let suggestions = [];
 let active = -1;
+const addressFiles = new Map();
 let addressRequest;
 let boundaries;
 let reports;
@@ -41,7 +43,13 @@ function prepare() {
 
 function addresses(number) {
   if (addressRequest?.number !== number) {
-    const promise = request('./addresses/' + number % 251 + '.txt?v=2', true)
+    const key = addressShard(number);
+    if (!addressFiles.has(key)) {
+      const file = request('./addresses/' + key + '.txt?v=3', true);
+      addressFiles.set(key, file);
+      file.then(text => { if (!text) addressFiles.delete(key); });
+    }
+    const promise = addressFiles.get(key)
       .then(text => text ? candidates(text, number) : null).catch(() => null);
     addressRequest = { number, promise };
   }
@@ -49,6 +57,7 @@ function addresses(number) {
 }
 
 function closeList() {
+  listRevision++;
   active = -1;
   suggestions = [];
   list.hidden = true;
@@ -86,15 +95,23 @@ function select(item) {
   check(item);
 }
 
-input.oninput = async () => {
-  reset();
-  const id = revision;
-  if (input.value.trim()) prepare();
+async function suggest() {
+  const id = listRevision;
   const number = houseNumber(input.value);
   if (!number) return;
   const rows = await addresses(number);
-  if (revision !== id || document.activeElement !== input || !rows) return;
-  if (/^\s*\d+\s+\S/.test(input.value)) showList(matches(rows, input.value));
+  if (listRevision !== id || document.activeElement !== input || !rows) return;
+  showList(matches(rows, input.value));
+}
+
+input.oninput = () => {
+  reset();
+  if (input.value.trim()) prepare();
+  return suggest();
+};
+
+input.onfocus = () => {
+  if (input.value && !result.textContent) return suggest();
 };
 
 input.onkeydown = event => {
@@ -121,8 +138,8 @@ input.form.onsubmit = async event => {
   const id = revision;
   const number = houseNumber(input.value);
   if (!number || !input.value.trim().includes(' ')) {
-    input.focus();
     result.textContent = 'Enter a house number and street, like 400 Broad St.';
+    input.focus();
     return;
   }
   prepare();
