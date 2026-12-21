@@ -13,7 +13,7 @@ rustc --test scripts/index.rs -o .cache/index-test && .cache/index-test
 python3 -m http.server 18743 --bind 127.0.0.1 --directory docs
 ```
 
-Open [the local site](http://127.0.0.1:18743/). To rebuild from the downloaded address points, run `node scripts/build.mjs --cached`. Generated data is ignored by git. The integration tests require a completed build.
+Open [the local site](http://127.0.0.1:18743/). To rebuild from the downloaded address points, run `node scripts/build.mjs --cached`. After changing data sources, run a full build once to refresh the cache. Generated data is ignored by git. The integration tests require a completed build.
 
 ## Publish
 
@@ -27,8 +27,8 @@ On the public domain only, a visible tab makes one low-priority [count request](
 
 ## How it works
 
-- The build downloads [King County address points](https://www5.kingcounty.gov/sdc/?Layer=address_point) within the service region’s bounding box. Rust indexes them into 251 small text files by house number modulo 251. Each compressed file is tested against a 32 KiB budget.
-- Typing starts the outage and service-boundary requests in parallel. After the house number the browser fetches one shared address file. It filters streets and cities locally. An incomplete address requires a selection. The site does not store searches or send the typed street, exact coordinates or apartment number to a search service. Like any web host, GitHub Pages can see file requests.
+- The build downloads [King County address points](https://www5.kingcounty.gov/sdc/?Layer=address_point) within the service region’s bounding box. It fills gaps from [Seattle’s Master Address File](https://www.arcgis.com/home/item.html?id=5ef414c3cf73436a84bff413129e67e7), excluding canceled and retired addresses and requiring a utility billing indicator for draft entries. County records take precedence. Rust indexes the points into 251 small text files by house number modulo 251. Each compressed file is tested against a 32 KiB budget.
+- Typing starts the outage and service-boundary requests in parallel. After the house number the browser fetches one shared address file. It filters streets and cities locally. Street abbreviations, common long forms and ZIP+4 codes work. Partial entries, missing directions or ordinals and single-letter street name corrections require selection. The [Allen School’s published address](https://www.cs.washington.edu/who-we-are/contact-us/) at 185 E Stevens Way NE uses the county point for the [same building](https://gis.maps.uw.edu/federated/rest/services/PublicData/PublicData/MapServer/12) at 3785 East Stevens Way NE. When buildings share a street address, the checker uses their spread to flag uncertain boundaries. The site does not store searches or send the typed street, exact coordinates or apartment number to a search service. Like any web host, GitHub Pages can see file requests.
 - The [public outage feed](https://utilisocial.io/datacapable/v2/p/scl/map/events) describes reported areas. The browser checks the point against all rings, including holes. It reuses the response for at most a minute. **Check again** requests fresh data.
 - During heavy activity City Light can supply pins without boundaries. The browser fetches up to three missing polygons by ID, favoring the nearest two and a potentially wider outage. These requests may reveal the general search area to City Light’s map provider. Pins alone never confirm an outage. A partial check cannot rule one out.
 - Coverage uses City Light’s [service area](https://www.arcgis.com/home/item.html?id=10cf67329cf641919d31ab1ca9bcc60a) and [electrical network boundaries](https://www.arcgis.com/home/item.html?id=501c4a9dd5714b0aa73edbc7d706d6c3). The app flags uncertain edges and limited network coverage. Addresses outside the downloaded region may simply have no match.

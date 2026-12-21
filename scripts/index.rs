@@ -38,6 +38,11 @@ fn main() -> io::Result<()> {
     let mut shards = vec![Vec::new(); SHARDS];
     let mut count = 0;
     for (key, row) in input.lines().filter_map(record) {
+        // The Allen School publishes 185 for King County’s 3785 (Paul G. Allen Center).
+        // https://www.cs.washington.edu/who-we-are/contact-us/
+        if let Some(details) = row.strip_prefix("3785 EAST STEVENS WAY NE\tSeattle\t") {
+            shards[185 % SHARDS].push(format!("185 E STEVENS WAY NE\tSeattle\t{details}"));
+        }
         shards[key].push(row);
         count += 1;
     }
