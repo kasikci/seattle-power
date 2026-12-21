@@ -50,3 +50,13 @@ test('city address points fill county gaps without duplicating existing Seattle 
     assert.ok(exact[0].point.every(Number.isFinite));
   }
 });
+
+test('the public page loads matching versions of the app, autocomplete module and address data', () => {
+  const html = read('index.html');
+  const app = read('app.mjs');
+  const version = html.match(/src="\.\/app\.mjs\?v=(\d+)"/)?.[1];
+  assert.ok(version);
+  assert.ok(html.includes('href="./lookup.mjs?v=' + version + '"'));
+  assert.ok(app.includes("from './lookup.mjs?v=" + version + "'"));
+  assert.ok(app.includes("'.txt?v=" + version + "'"));
+});

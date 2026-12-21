@@ -1,4 +1,4 @@
-import { candidates, houseNumber, matches } from './lookup.mjs';
+import { candidates, houseNumber, matches } from './lookup.mjs?v=2';
 import { checkReports, coverage } from './outages.mjs';
 
 const $ = id => document.getElementById(id);
@@ -41,7 +41,7 @@ function prepare() {
 
 function addresses(number) {
   if (addressRequest?.number !== number) {
-    const promise = request('./addresses/' + number % 251 + '.txt', true)
+    const promise = request('./addresses/' + number % 251 + '.txt?v=2', true)
       .then(text => text ? candidates(text, number) : null).catch(() => null);
     addressRequest = { number, promise };
   }
