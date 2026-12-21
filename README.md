@@ -19,6 +19,12 @@ Open [the local site](http://127.0.0.1:18743/). To rebuild from the downloaded a
 
 Set the repository’s **Settings → Pages → Source** to **GitHub Actions**. The workflow tests and builds on pushes to main, on manual dispatch and monthly to refresh addresses and boundaries. It publishes only `docs/`. Live outages are fetched directly by the browser, independent of the build schedule. Use HTTPS for device location.
 
+## Visit counts
+
+Sign in to the [GoatCounter dashboard](https://seattlepower.goatcounter.com/) to see estimated visits by date. A visit means someone opened the page. The dashboard can’t tell how many searches they completed or identify individual people. [Sessions](https://www.goatcounter.com/help/sessions) use IP and browser information in memory for up to eight hours. A shared connection, a new device, privacy settings and content blockers can affect totals.
+
+On the public domain only, a visible tab makes one low-priority [count request](https://www.goatcounter.com/help/pixel) after load and idle time. It uses a fixed path and omits cookies, referrer, URL parameters, locations, searches and results. The site loads no external analytics script. Local previews, Global Privacy Control and Do Not Track are excluded. There are no retries. Dashboard access is restricted to signed-in users. The only enabled collection option is Sessions. Individual pageviews, referrers, browser and OS breakdowns, location, language and screen size are disabled.
+
 ## How it works
 
 - The build downloads [King County address points](https://www5.kingcounty.gov/sdc/?Layer=address_point) within the service region’s bounding box. Rust indexes them into 251 small text files by house number modulo 251. Each compressed file is tested against a 32 KiB budget.
