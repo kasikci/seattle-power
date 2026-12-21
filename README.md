@@ -1,0 +1,32 @@
+# Seattle Power
+
+A small, unofficial Seattle City Light outage checker for GitHub Pages. Enter a street address such as `400 Broad St` or use the location button. No application server, package install, API key, map tiles, or third-party fonts are needed.
+
+## Run locally
+
+Use Node.js 22 or later, Rust 1.70 or later, and any static file server. The first build needs internet access.
+
+```sh
+node scripts/build.mjs
+node --check docs/app.mjs && node --test
+rustc --test scripts/index.rs -o .cache/index-test && .cache/index-test
+python3 -m http.server 18743 --bind 127.0.0.1 --directory docs
+```
+
+Open [the local site](http://127.0.0.1:18743/). To rebuild from the downloaded address points, run `node scripts/build.mjs --cached`. Generated data is ignored by git. The integration tests require a completed build.
+
+## Publish
+
+Set the repository’s **Settings → Pages → Source** to **GitHub Actions**. The workflow tests and builds on pushes to main, on manual dispatch and monthly to refresh addresses and boundaries. It publishes only `docs/`. Live outages are fetched directly by the browser, independent of the build schedule. Use HTTPS for device location.
+
+## How it works
+
+- The build downloads [King County address points](https://www5.kingcounty.gov/sdc/?Layer=address_point) within the service region’s bounding box. Rust indexes them into 251 small text files by house number modulo 251. Each compressed file is tested against a 32 KiB budget.
+- Typing starts the outage and service-boundary requests in parallel. After the house number the browser fetches one shared address file. It filters streets and cities locally. An incomplete address requires a selection. The site does not store searches or send the typed street, exact coordinates or apartment number to a search service. Like any web host, GitHub Pages can see file requests.
+- The [public outage feed](https://utilisocial.io/datacapable/v2/p/scl/map/events) describes reported areas. The browser checks the point against all rings, including holes. It reuses the response for at most a minute. **Check again** requests fresh data.
+- During heavy activity City Light can supply pins without boundaries. The browser fetches up to three missing polygons by ID, favoring the nearest two and a potentially wider outage. These requests may reveal the general search area to City Light’s map provider. Pins alone never confirm an outage. A partial check cannot rule one out.
+- Coverage uses City Light’s [service area](https://www.arcgis.com/home/item.html?id=10cf67329cf641919d31ab1ca9bcc60a) and [electrical network boundaries](https://www.arcgis.com/home/item.html?id=501c4a9dd5714b0aa73edbc7d706d6c3). The app flags uncertain edges and limited network coverage. Addresses outside the downloaded region may simply have no match.
+
+[City Light’s map](https://www.seattle.gov/city-light/outages) is approximate, updates about every five minutes and omits some underground networks. A report cannot confirm an individual meter’s power. Call Seattle City Light at (206) 684-3000 to report an outage.
+
+Inspired by [codeforkjeff/scl-outage](https://github.com/codeforkjeff/scl-outage). Public data comes from Seattle City Light, the City of Seattle and [King County GIS](https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/about/terms-conditions-copyrights). Data is provided as available without warranties. Do not resell King County data.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f2">
+  <meta name="description" content="Look up a Seattle City Light address to see whether it falls inside a reported power outage. Fast, independent, and built for mobile.">
+  <title>Seattle Power · Check for an outage</title>
+  <link rel="icon" href="./bolt.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="modulepreload" href="./lookup.mjs">
+  <link rel="modulepreload" href="./outages.mjs">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="./bolt.svg" alt="" width="38" height="44">Seattle Power</a>
+    <nav aria-label="Seattle City Light">
+      <a href="https://www.seattle.gov/city-light/outages" target="_blank" rel="noopener">
+        Outage map<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </a>
+      <button id="report" type="button">Report an outage</button>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Is the power out?</h1>
+    <p class="intro">Check your address for reported Seattle City Light outages.</p>
+    <form role="search" autocomplete="off">
+      <div class="search">
+        <svg class="pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5.6-8 12-8 12S4 15.6 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>
+        <input id="address" type="text" role="combobox" aria-label="Street address" aria-expanded="false"
+          aria-controls="choices" aria-autocomplete="list" placeholder="Enter your street address"
+          autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="160">
+        <button id="clear" type="button" aria-label="Clear address" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+        <button class="check" type="submit" aria-label="Check for outages">
+          Check<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+        </button>
+      </div>
+      <ul id="choices" role="listbox" aria-label="Matching addresses" hidden></ul>
+    </form>
+    <div id="result" role="status" aria-live="polite" aria-atomic="true"></div>
+    <button id="location" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v3.5M12 19.5V23M1 12h3.5m15 0H23"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/></svg>
+      Use my location
+    </button>
+    <noscript>Turn on JavaScript to check an address, or <a href="https://www.seattle.gov/city-light/outages">view City Light’s map</a>.</noscript>
+  </main>
+
+  <div class="scene" aria-hidden="true"></div>
+  <footer>
+    <p>Unofficial tool <span>·</span> Data from <a href="https://www.seattle.gov/city-light/outages">Seattle City Light</a></p>
+    <button id="about" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-9v.3"/></svg>
+      How it works
+    </button>
+  </footer>
+
+  <dialog id="report-dialog" aria-labelledby="report-title">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2 id="report-title">Report an outage</h2>
+    <p>Call Seattle City Light to report a power outage. Have your account number or the phone number on your account ready.</p>
+    <a class="call" href="tel:+12066843000">(206) 684-3000</a>
+    <p>See a downed power line? Stay at least 30 feet away and call 911.</p>
+    <a href="https://www.seattle.gov/city-light/outages">City Light’s outage information ↗</a>
+  </dialog>
+  <dialog id="about-dialog" aria-labelledby="about-title">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2 id="about-title">How it works</h2>
+    <p>Seattle Power is an independent tool. It checks whether an address falls inside an area on <a href="https://www.seattle.gov/city-light/outages">Seattle City Light’s outage map</a>.</p>
+    <p>City Light updates the map about every five minutes. Boundaries are approximate, reports can lag, and some underground networks have limited coverage. Only your utility can confirm power at your home.</p>
+    <h3>Your privacy</h3>
+    <p>Your browser downloads a group of addresses from this site based on your house number. It matches your street or device location locally. If the map only supplies pins, the browser requests up to three nearby outage areas by their report IDs. This can reveal the general area to the map provider. We don’t save your searches or use analytics.</p>
+    <p>Address data from <a href="https://www5.kingcounty.gov/sdc/?Layer=address_point">King County GIS</a>. <a href="https://github.com/kasikci/seattle-power">View source ↗</a></p>
+  </dialog>
+</body>
+</html>
