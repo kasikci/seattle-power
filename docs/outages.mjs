@@ -122,7 +122,7 @@ export async function checkReports(point, events, accuracy, loadPolygon, cancell
       const event = missing[next++];
       let polygons;
       try {
-        polygons = await loadPolygon(event.id);
+        polygons = await loadPolygon(event.id, event);
       } catch {
         continue; // An unresolved report blocks a clear result, but another one may match.
       }
@@ -133,7 +133,9 @@ export async function checkReports(point, events, accuracy, loadPolygon, cancell
       if (result.status === 'outage') outage = result;
     }
   }
-  await Promise.all(Array.from({ length: Math.min(4, missing.length) }, worker));
+  // Keep small updates light. A delayed index can leave dozens of round trips.
+  const limit = missing.length >= 16 ? 8 : 4;
+  await Promise.all(Array.from({ length: Math.min(limit, missing.length) }, worker));
   if (outage) return outage;
   return checkEvents(point, events.map(event => resolved.get(event) ?? event), accuracy);
 }

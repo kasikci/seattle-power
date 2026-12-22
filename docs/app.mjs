@@ -1,5 +1,5 @@
 import { addressShard, candidates, houseNumber, matches } from './lookup.mjs?v=4';
-import { checkReports, coverage, feed, withBoundaries } from './outages.mjs?v=4';
+import { boundaryKey, checkReports, coverage, feed, validBoundary, withBoundaries } from './outages.mjs?v=4';
 
 const $ = id => document.getElementById(id);
 const input = $('address');
@@ -36,6 +36,36 @@ async function loadReports() {
   const events = await request(feed);
   if (!Array.isArray(events) || events.every(event => event?.polygons)) return events;
   return withBoundaries(events, await request('./outage-index.json'));
+}
+
+// Keep only public geometry missing from the shared index. The live feed
+// must still confirm the report version before any stored ring can be used.
+async function checkActiveReports(item, events, cancelled) {
+  const cacheKey = 'seattle-power:extra-rings';
+  let saved;
+  const current = {};
+  let changed = false;
+  async function load(id, event) {
+    if (saved === undefined) {
+      try { saved = JSON.parse(sessionStorage.getItem(cacheKey)); } catch { saved = null; }
+    }
+    const key = boundaryKey(event);
+    if (key && validBoundary({ rings: saved?.[key] })) {
+      current[key] = saved[key];
+      return { rings: saved[key] };
+    }
+    const polygons = await request(feed + '/' + id + '/polygons');
+    if (key && validBoundary(polygons)) {
+      current[key] = polygons.rings;
+      changed = true;
+    }
+    return polygons;
+  }
+  const match = await checkReports(item.point, events, item.accuracy, load, cancelled);
+  if (changed && !cancelled()) {
+    try { sessionStorage.setItem(cacheKey, JSON.stringify(current)); } catch { /* Optional cache. */ }
+  }
+  return match;
 }
 
 function prepare() {
@@ -209,8 +239,7 @@ async function check(item) {
     if (revision !== id) return;
     const activeEvents = Array.isArray(events) ? events.filter(e => !(Number(e?.startTime) > Date.now())) : null;
     total = activeEvents?.length;
-    const match = await checkReports(item.point, activeEvents, item.accuracy,
-      eventId => request(feed + '/' + eventId + '/polygons'), () => revision !== id);
+    const match = await checkActiveReports(item, activeEvents, () => revision !== id);
     if (revision !== id) return;
     if (status === 'covered' || match.status === 'outage') ({ status, event } = match);
   }

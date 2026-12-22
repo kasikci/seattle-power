@@ -6,6 +6,7 @@ import { boundaryKey, feed } from '../docs/outages.mjs';
 const pin = { id: 1, startTime: 123, lastUpdatedTime: 456 };
 const outside = [[[-122.3, 47.6], [-122.2, 47.6], [-122.3, 47.7]]];
 
+let nextPage = 0;
 async function lookup(t, events, index, load) {
   const done = Promise.withResolvers();
   const input = { form: {}, value: '400 Broad St', blur() {}, setAttribute() {}, removeAttribute() {} };
@@ -25,7 +26,7 @@ async function lookup(t, events, index, load) {
     const text = readFileSync('docs/' + url.split('?')[0], 'utf8');
     return { ok: true, json: () => JSON.parse(text), text: () => text };
   });
-  await import('../docs/app.mjs?test=' + encodeURIComponent(t.name));
+  await import('../docs/app.mjs?test=' + ++nextPage);
   await input.form.onsubmit({ preventDefault() {} });
   return { messages: await done.promise, requests };
 }
@@ -47,4 +48,28 @@ test('a valid empty feed needs no boundary download', async t => {
   const { messages, requests } = await lookup(t, [], {}, null);
   assert.equal(messages[0], 'No outage reported');
   assert.ok(!requests.includes('./outage-index.json'));
+});
+
+test('a reload reuses matching public boundaries but always reads the live report list', async t => {
+  const saved = new Map();
+  globalThis.sessionStorage = { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v) };
+  t.after(() => { delete globalThis.sessionStorage; });
+  const first = await lookup(t, [pin], {}, { rings: outside });
+  assert.equal(first.messages[0], 'No outage reported');
+  const again = await lookup(t, [pin], {}, null);
+  assert.equal(again.messages[0], 'No outage reported');
+  assert.ok(again.requests.includes(feed));
+  assert.ok(!again.requests.includes(feed + '/1/polygons'));
+  assert.ok(!JSON.stringify([...saved]).includes('Broad'));
+  const changed = await lookup(t, [{ ...pin, lastUpdatedTime: 457 }], {}, null);
+  assert.ok(changed.requests.includes(feed + '/1/polygons'));
+  assert.equal(changed.messages[0], 'Unable to verify power status');
+});
+
+test('a malformed tab cache or blocked storage cannot suppress a live outage', async t => {
+  globalThis.sessionStorage = { getItem: () => 'invalid', setItem() { throw Error('quota'); } };
+  t.after(() => { delete globalThis.sessionStorage; });
+  const rings = [[[-122.36, 47.61], [-122.34, 47.61], [-122.34, 47.64], [-122.36, 47.64]]];
+  const { messages } = await lookup(t, [pin], {}, { rings });
+  assert.equal(messages[0], 'Outage reported');
 });

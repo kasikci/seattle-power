@@ -62,6 +62,21 @@ test('cancelling an outdated lookup stops new downloads and leaves no clear resu
   assert.equal(result.status, 'unknown');
   assert.equal(started, 1);
 });
+
+test('a large backlog uses bounded parallelism and checks every missing report', async () => {
+  const many = Array.from({ length: 91 }, (_, id) => ({ ...pins[0], id }));
+  let running = 0, peak = 0, completed = 0;
+  const match = await checkReports(point, many, 0, async () => {
+    peak = Math.max(peak, ++running);
+    await new Promise(resolve => setImmediate(resolve));
+    running--;
+    completed++;
+    return { rings: [square(-122.3, 47.6, .001)] };
+  });
+  assert.equal(peak, 8);
+  assert.equal(completed, many.length);
+  assert.equal(match.status, 'clear');
+});
 test('a confirmed outage takes priority over an incomplete record', () => {
   assert.equal(checkEvents(point, [{}, event]).status, 'outage');
 });
