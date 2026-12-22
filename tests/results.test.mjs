@@ -7,9 +7,9 @@ const pin = { id: 1, startTime: 123, lastUpdatedTime: 456 };
 const outside = [[[-122.3, 47.6], [-122.2, 47.6], [-122.3, 47.7]]];
 
 let nextPage = 0;
-async function lookup(t, events, index, load) {
+async function lookup(t, events, index, load, search = '400 Broad St') {
   const done = Promise.withResolvers();
-  const input = { form: {}, value: '400 Broad St', blur() {}, setAttribute() {}, removeAttribute() {} };
+  const input = { form: {}, value: '', blur() {}, focus() {}, setAttribute() {}, removeAttribute() {} };
   const result = { replaceChildren(box) { if (box) done.resolve(box.children.map(child => child.textContent)); } };
   const elements = { address: input, result };
   globalThis.document = {
@@ -27,8 +27,10 @@ async function lookup(t, events, index, load) {
     return { ok: true, json: () => JSON.parse(text), text: () => text };
   });
   await import('../docs/app.mjs?test=' + ++nextPage);
+  if (!search) return { requests, elements };
+  input.value = search;
   await input.form.onsubmit({ preventDefault() {} });
-  return { messages: await done.promise, requests };
+  return { messages: await done.promise, requests, elements };
 }
 
 test('a complete check combines indexed and new reports and displays the total', async t => {
@@ -72,4 +74,39 @@ test('a malformed tab cache or blocked storage cannot suppress a live outage', a
   const rings = [[[-122.36, 47.61], [-122.34, 47.61], [-122.34, 47.64], [-122.36, 47.64]]];
   const { messages } = await lookup(t, [pin], {}, { rings });
   assert.equal(messages[0], 'Outage reported');
+});
+
+test('saving is opt-in and restores only the matched label without automatically searching', async t => {
+  const stored = new Map();
+  globalThis.localStorage = {
+    getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value),
+    removeItem: key => stored.delete(key),
+  };
+  t.after(() => { delete globalThis.localStorage; });
+  const first = await lookup(t, [], {}, null, '400 Broad St Apt 34');
+  assert.equal(stored.size, 0);
+  first.elements.remember.onclick();
+  assert.deepEqual([...stored.values()], ['400 Broad St, Seattle, WA 98109']);
+  const other = await lookup(t, [], {}, null, '185 E Stevens Way NE');
+  assert.equal(other.elements.remember.textContent, 'Replace saved address on this device');
+  const back = await lookup(t, [], {}, null, '');
+  assert.equal(back.elements.address.value, '400 Broad St, Seattle, WA 98109');
+  assert.deepEqual(back.requests, []);
+  assert.equal(back.elements.remember.textContent, 'Forget');
+  back.elements.remember.onclick();
+  assert.equal(stored.size, 0);
+  assert.equal(back.elements.address.value, '');
+  const last = await lookup(t, [], {}, null, '');
+  assert.equal(last.elements.address.value, '');
+});
+
+test('storage restrictions leave lookups working and never claim the address was saved', async t => {
+  globalThis.localStorage = {
+    getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); },
+  };
+  t.after(() => { delete globalThis.localStorage; });
+  const { messages, elements } = await lookup(t, [], {}, null);
+  assert.equal(messages[0], 'No outage reported');
+  elements.remember.onclick();
+  assert.match(elements['memory-note'].textContent, /couldn’t save/i);
 });

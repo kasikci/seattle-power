@@ -1,5 +1,5 @@
-import { addressShard, candidates, houseNumber, matches } from './lookup.mjs?v=4';
-import { boundaryKey, checkReports, coverage, feed, validBoundary, withBoundaries } from './outages.mjs?v=4';
+import { addressShard, candidates, houseNumber, matches } from './lookup.mjs?v=5';
+import { boundaryKey, checkReports, coverage, feed, validBoundary, withBoundaries } from './outages.mjs?v=5';
 
 const $ = id => document.getElementById(id);
 const input = $('address');
@@ -80,7 +80,7 @@ function addresses(number) {
   if (addressRequest?.number !== number) {
     const key = addressShard(number);
     if (!addressFiles.has(key)) {
-      const file = request('./addresses/' + key + '.txt?v=4', true);
+      const file = request('./addresses/' + key + '.txt?v=5', true);
       addressFiles.set(key, file);
       file.then(text => { if (!text) addressFiles.delete(key); });
     }
@@ -121,11 +121,50 @@ function reset() {
   closeList();
   result.replaceChildren();
   $('clear').hidden = !input.value;
+  $('memory').hidden = true;
+}
+
+const savedKey = 'seattle-power:address';
+let savedAddress = '';
+try { savedAddress = localStorage.getItem(savedKey) || ''; } catch { /* Storage is optional. */ }
+
+function showMemory(label) {
+  const saved = label === savedAddress;
+  const button = $('remember');
+  const note = $('memory-note');
+  $('memory').hidden = false;
+  note.textContent = saved ? 'Saved on this device' : '';
+  button.textContent = saved ? 'Forget' :
+    savedAddress ? 'Replace saved address on this device' : 'Remember this address on this device';
+  button.onclick = () => {
+    try {
+      if (saved) localStorage.removeItem(savedKey);
+      else localStorage.setItem(savedKey, label);
+    } catch {
+      note.textContent = saved ? 'Couldn’t remove the saved address.' : 'Couldn’t save on this device.';
+      return;
+    }
+    savedAddress = saved ? '' : label;
+    if (saved) {
+      input.value = '';
+      reset();
+      input.focus();
+    } else {
+      showMemory(label);
+    }
+  };
+}
+
+if (savedAddress) {
+  input.value = savedAddress;
+  $('clear').hidden = false;
+  showMemory(savedAddress);
 }
 
 function select(item) {
   input.value = item.label;
   reset();
+  showMemory(item.label);
   input.blur();
   check(item);
 }

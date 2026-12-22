@@ -88,6 +88,8 @@ input::placeholder { color: #788487; opacity: 1 }
 }
 li { cursor: pointer; padding: 15px 18px; border-radius: 9px; font-size: 17px }
 li:hover, li[aria-selected="true"] { background: #fff3c9 }
+#memory { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 6px; margin: 14px auto -12px; font-size: 15px; color: #38525b }
+#remember { text-decoration: underline; font-weight: 550; color: var(--ink) }
 #result:not(:empty) { margin: 25px auto 0; width: 96%; font-size: 17px; line-height: 1.45 }
 .status { padding: 18px 22px; background: var(--paper) }
 .status h2 { font-size: 23px; margin: 0 0 5px; letter-spacing: -.04em }
